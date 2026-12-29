@@ -1,0 +1,42 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_PASSWORD: test }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Tests on PGlite
+        run: npm test
+      - name: The same tests on a PostgreSQL server
+        run: npm test
+        env: { TEST_DATABASE_URL: "postgres://postgres:test@localhost:5432/postgres" }
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Start, create an organization, open the setup link, look at the page
+        run: |
+          export APP_KEY=$(openssl rand -base64 32)
+          docker compose up -d --build
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/health && break; sleep 2; done
+          curl -sf localhost:8080/api/health
+          curl -sf localhost:8080/ | grep -q 'Affiliate payouts'
+          token=$(docker compose exec -T app node src/server/setup.ts --name CI --email ci@example.com | grep -o 'setup/.*' | cut -d/ -f2)
+          curl -sf -H 'Content-Type: application/json' -d "{\"token\":\"$token\"}" localhost:8080/api/setup/begin | grep -q secret
+          docker compose logs app
+          ! docker compose logs app | grep -q '^app.*job '
