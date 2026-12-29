@@ -1,0 +1,16 @@
+# For a look around on one machine. The password below is not for production.
+services:
+  db:
+    image: postgres:17-alpine
+    environment: { POSTGRES_USER: payouts, POSTGRES_PASSWORD: payouts, POSTGRES_DB: payouts }
+    volumes: ["data:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD", "pg_isready", "-U", "payouts"], interval: 2s, retries: 30 }
+  app:
+    build: .
+    depends_on: { db: { condition: service_healthy } }
+    environment:
+      DATABASE_URL: postgres://payouts:payouts@db:5432/payouts
+      APP_KEY: ${APP_KEY:?create one with openssl rand -base64 32}
+      BASE_URL: http://localhost:8080/
+    ports: ["127.0.0.1:8080:8080"]
+volumes: { data: {} }
