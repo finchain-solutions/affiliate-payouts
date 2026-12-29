@@ -85,9 +85,10 @@ function DemoBar({ demo, me, enter }: { demo: Demo; me: Me | null; enter: (r: Ro
 const root = createRoot(document.getElementById('root')!)
 const show = (demo: Demo | null) => root.render(<StrictMode><Site demo={demo} /></StrictMode>)
 if (__DEMO__) {
-  root.render(<p className="boot">Starting the demo: a database is being set up inside this page. It takes a few seconds.</p>)
-  import('./demo.ts').then(d => d.startDemo()).then(show, e => {
+  const boot = (percent: number) => root.render(<p className="boot">Starting the demo. It brings its own database, about 5 MB: {percent}%</p>)
+  boot(0)
+  import('./demo.ts').then(d => d.startDemo(boot)).then(show, e => {
     console.error(e)
-    root.render(<p className="boot">The demo could not start in this browser. Try a current version of Chrome, Edge, Firefox or Safari.</p>)
+    root.render(<p className="boot">The demo could not start. Reload the page to try again. If that does not help, use a current version of Chrome, Edge, Firefox or Safari.</p>)
   })
 } else show(null)

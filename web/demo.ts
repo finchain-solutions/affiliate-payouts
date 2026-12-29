@@ -1,3 +1,5 @@
+import dataUrl from '../node_modules/@electric-sql/pglite/dist/pglite.data?url'
+import wasmUrl from '../node_modules/@electric-sql/pglite/dist/pglite.wasm?url'
 import { createApi } from '../src/api.ts'
 import type { Actor, App, Role } from '../src/app.ts'
 import { normalizeAddress } from '../src/core/address.ts'
@@ -53,8 +55,28 @@ export interface Demo {
   addDay(): void
 }
 
-export async function startDemo(): Promise<Demo> {
-  const db = await pgliteDb()
+/** The database is about 16 MB unpacked, 5 MB on the wire. On a slow connection people have to see that it moves. */
+async function databaseFiles(progress: (percent: number) => void) {
+  const SIZE = 15_800_000
+  let done = 0
+  const load = async (url: string) => {
+    const res = await fetch(url)
+    if (!res.ok || !res.body) throw new Error(`Download failed: ${res.status}`)
+    const parts: Uint8Array<ArrayBuffer>[] = []
+    for (const reader = res.body.getReader(); ;) {
+      const { done: end, value } = await reader.read()
+      if (end) return new Blob(parts)
+      parts.push(value)
+      done += value.length
+      progress(Math.min(99, Math.floor(done / SIZE * 100)))
+    }
+  }
+  const [wasm, fsBundle] = await Promise.all([load(wasmUrl), load(dataUrl)])
+  return { fsBundle, pgliteWasmModule: await WebAssembly.compile(await wasm.arrayBuffer()) }
+}
+
+export async function startDemo(progress: (percent: number) => void): Promise<Demo> {
+  const db = await pgliteDb(await databaseFiles(progress))
   await migrate(db)
   let offset = -7 * 86400_000
   const now = () => new Date(Date.now() + offset)
